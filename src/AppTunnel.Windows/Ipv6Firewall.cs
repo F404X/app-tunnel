@@ -75,7 +75,7 @@ internal static class Ipv6Firewall
     private static string Name(TunnelSession session, int index) =>
         $"{Path.GetFileName(Path.GetDirectoryName(session.ConfigPath))} IPv6 {index}";
 
-    private static void Apply(Action<dynamic> action)
+    internal static void Apply(Action<dynamic> action, Func<string>? unavailable = null)
     {
         try
         {
@@ -84,7 +84,7 @@ internal static class Ipv6Firewall
         }
         catch (Exception error) when (error is COMException or RuntimeBinderException)
         {
-            throw new InvalidOperationException(Unavailable(), error);
+            throw new InvalidOperationException((unavailable ?? Unavailable)(), error);
         }
     }
 

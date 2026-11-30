@@ -62,7 +62,7 @@ internal sealed partial class MainForm
 
     private Control BuildHomePage()
     {
-        var page = Column(196, 20, 126, 20, 150, 0);
+        var page = Column(196, 20, 126, 20, 68, 20, 150, 0);
         page.BackColor = Background;
         hero.Dock = DockStyle.Fill;
         hero.Margin = new Padding(0);
@@ -79,6 +79,10 @@ internal sealed partial class MainForm
         cards.Controls.Add(healthCard, 1, 0);
         page.Controls.Add(cards, 0, 2);
 
+        var guard = new ThemeCard(Surface) { Dock = DockStyle.Fill, Margin = new Padding(0), Radius = 16, Padding = new Padding(24, 3, 24, 3) };
+        guard.Controls.Add(killSwitch);
+        page.Controls.Add(guard, 0, 4);
+
         var manage = MakeButton(T("Manage", "Gerenciar", "Управлять"), ButtonKind.Link);
         manage.Click += (_, _) => OpenPage(AppsPage);
         var card = new CaptionCard(T("Apps on the VPN · click to turn on or off", "Apps pela VPN · clique para ligar ou desligar",
@@ -92,16 +96,16 @@ internal sealed partial class MainForm
         chips.Margin = new Padding(0);
         chips.AccessibleName = T("Apps on the VPN", "Apps pela VPN", "Приложения через VPN");
         card.Controls.Add(chips);
-        page.Controls.Add(card, 0, 4);
+        page.Controls.Add(card, 0, 6);
         // Row heights are device pixels once the window has scaled, so the fit is measured in device pixels too.
         void Fit()
         {
             if (chips.Width <= 0) return;
             var needed = card.Padding.Vertical + chips.GetPreferredSize(new Size(chips.Width, 0)).Height;
-            var room = page.Height - page.GetRowHeights().Take(4).Sum();
+            var room = page.Height - page.GetRowHeights().Take(6).Sum();
             var height = Math.Max(card.Padding.Vertical + 54 * DeviceDpi / 96, Math.Min(needed, room));
-            if (Math.Abs(page.RowStyles[4].Height - height) < 1) return;
-            page.RowStyles[4].Height = height;
+            if (Math.Abs(page.RowStyles[6].Height - height) < 1) return;
+            page.RowStyles[6].Height = height;
         }
         void Queue()
         {
@@ -462,10 +466,10 @@ internal sealed partial class MainForm
     private static ThemeButton MakeButton(string caption, ButtonKind kind = ButtonKind.Secondary) =>
         new() { Text = caption, Kind = kind };
 
-    private static CheckBox MakeCheck(string caption) => new ThemeCheckBox
+    private static CheckBox MakeCheck(string caption, bool padlock = false) => new ThemeCheckBox
     {
         Text = caption, Dock = DockStyle.Fill, Font = Body(), FlatStyle = FlatStyle.Flat,
-        ForeColor = DesktopTheme.Text, Margin = new Padding(0), Cursor = Cursors.Hand
+        ForeColor = DesktopTheme.Text, Margin = new Padding(0), Cursor = Cursors.Hand, Padlock = padlock
     };
 
     private static TextBox MakeText(bool multiline = false, string placeholder = "") => WithEditMenu(new TextBox

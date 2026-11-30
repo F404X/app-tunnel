@@ -21,6 +21,30 @@ internal static class DialogChecks
                     // A question starts on "No", so Enter never confirms by accident.
                     if (question) Require(dialog.ActiveControl is Button { DialogResult: DialogResult.No });
                 }
+                // Both switch styles paint, and the on and off states look different.
+                foreach (var padlock in new[] { false, true })
+                {
+                    var pictures = new[] { false, true }.Select(on =>
+                    {
+                        using var box = new ThemeCheckBox { Text = "Switch", Padlock = padlock, Checked = on, Size = new Size(320, 40) };
+                        var bitmap = new Bitmap(320, 40);
+                        using var graphics = Graphics.FromImage(bitmap);
+                        box.GetType().GetMethod("OnPaint", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                            .Invoke(box, [new PaintEventArgs(graphics, new Rectangle(0, 0, 320, 40))]);
+                        return bitmap;
+                    }).ToArray();
+                    var differs = Enumerable.Range(0, 320 * 40).Any(i => pictures[0].GetPixel(i % 320, i / 320) != pictures[1].GetPixel(i % 320, i / 320));
+                    foreach (var picture in pictures) picture.Dispose();
+                    Require(differs);
+                }
+                // The three-way question of the tray's Exit.
+                foreach (var standalone in new[] { true, false })
+                {
+                    using var choice = ThemedMessage.Build(standalone, "Exit?\n\nOne.\n\nTwo.", true, "Kill switch", "Direct connection", cancel: true);
+                    var buttons = choice.Controls.OfType<FlowLayoutPanel>().SelectMany(panel => panel.Controls.OfType<Button>()).ToArray();
+                    Require(buttons.Length == 3 && choice.ActiveControl is Button { DialogResult: DialogResult.No } &&
+                        choice.CancelButton is Button { DialogResult: DialogResult.Cancel });
+                }
                 // The changelog that asks before installing, and the one shown after an update, with Read more.
                 foreach (var question in new[] { true, false })
                 foreach (var standalone in new[] { true, false })

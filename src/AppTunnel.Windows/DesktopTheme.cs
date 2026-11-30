@@ -815,28 +815,90 @@ internal sealed class SmoothLabel : Label
     }
 }
 
+// Every on/off option is drawn as a switch: the skewed ON/OFF one, or the padlock one when Padlock is set.
 internal sealed class ThemeCheckBox : CheckBox
 {
-    public ThemeCheckBox() => SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque |
-        ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    private readonly System.Windows.Forms.Timer slide = new() { Interval = 15 };
+    private float progress;
+
+    public ThemeCheckBox()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        slide.Tick += (_, _) =>
+        {
+            var target = Checked ? 1f : 0f;
+            var step = 15f / (Padlock ? 300f : 200f);
+            progress = progress < target ? Math.Min(target, progress + step) : Math.Max(target, progress - step);
+            if (progress == target) slide.Stop();
+            Invalidate();
+        };
+    }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Padlock { get; init; }
+
+    // Optional second line under the caption.
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string Detail
+    {
+        get => detail;
+        set { detail = value; AccessibleDescription = value; Invalidate(); }
+    }
+    private string detail = "";
 
     protected override void OnPaint(PaintEventArgs e)
     {
         using var background = new SolidBrush(Parent?.BackColor ?? BackColor);
         e.Graphics.FillRectangle(background, ClientRectangle);
-        var side = DeviceDpi * 18 / 96;
-        var box = new Rectangle(1, (Height - side) / 2, side, side);
-        DesktopTheme.PaintCheck(e.Graphics, box, Checked, Enabled);
-        var left = box.Right + DeviceDpi * 10 / 96;
+        var width = DeviceDpi * (Padlock ? 52 : 56) / 96;
+        var height = DeviceDpi * (Padlock ? 26 : 28) / 96;
+        var track = new Rectangle(DeviceDpi * 6 / 96, (Height - height) / 2, width, height);
+        if (Padlock) Switches.PaintLock(e.Graphics, track, progress, Enabled);
+        else Switches.Paint(e.Graphics, track, progress, Enabled);
+        var left = track.Right + DeviceDpi * 14 / 96;
         var caption = new Rectangle(left, 0, Math.Max(0, Width - left), Height);
-        DesktopTheme.PaintText(e.Graphics, Text, Font, caption, Enabled ? DesktopTheme.Text : DesktopTheme.Disabled);
-        if (Focused && ShowFocusCues)
+        var ink = Enabled ? DesktopTheme.Text : DesktopTheme.Disabled;
+        if (Detail.Length == 0)
         {
-            var length = Math.Min(caption.Width, DesktopTheme.MeasureText(e.Graphics, Text, Font).Width);
-            ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(left, (Height - Font.Height) / 2, length, Font.Height));
+            DesktopTheme.PaintText(e.Graphics, Text, Font, caption, ink);
+            if (Focused && ShowFocusCues)
+            {
+                var length = Math.Min(caption.Width, DesktopTheme.MeasureText(e.Graphics, Text, Font).Width);
+                ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(left, (Height - Font.Height) / 2, length, Font.Height));
+            }
+            return;
         }
+        // Title with a muted subtitle underneath, like the other cards.
+        var title = DesktopTheme.Body(12, bold: true);
+        var small = DesktopTheme.Body(9.75f);
+        var top = (Height - title.LineHeight(this) - small.LineHeight(this)) / 2;
+        DesktopTheme.PaintText(e.Graphics, Text, title, new Rectangle(left, top, caption.Width, title.LineHeight(this)), ink);
+        DesktopTheme.PaintText(e.Graphics, Detail, small, new Rectangle(left, top + title.LineHeight(this), caption.Width, small.LineHeight(this) + DeviceDpi * 2 / 96),
+            Enabled ? DesktopTheme.Muted : DesktopTheme.Disabled);
+        if (Focused && ShowFocusCues)
+            ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(left - 2, top, Math.Min(caption.Width, DesktopTheme.MeasureText(e.Graphics, Text, title).Width) + 4, title.LineHeight(this)));
     }
 
-    protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+    protected override void OnCheckedChanged(EventArgs e)
+    {
+        base.OnCheckedChanged(e);
+        if (IsHandleCreated && Visible) slide.Start();
+        else progress = Checked ? 1f : 0f;
+        Invalidate();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        // Pages are hidden while their options are set, so the switch catches up with the saved value when shown.
+        if (Visible && !slide.Enabled) progress = Checked ? 1f : 0f;
+    }
+
     protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) slide.Dispose();
+        base.Dispose(disposing);
+    }
 }

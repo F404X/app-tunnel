@@ -117,7 +117,7 @@ internal sealed class AppTunnelApplicationContext : ApplicationContext
         };
         menu.AddSeparator();
         menu.Add(T("Hide Tray", "Ocultar ícone", "Скрыть значок в трее"), Glyph.EyeOff, (_, _) => tray.Visible = false);
-        menu.Add(T("Exit interface", "Sair da interface", "Закрыть интерфейс"), Glyph.Exit, (_, _) => Quit());
+        menu.Add(T("Exit", "Sair", "Выход"), Glyph.Exit, async (_, _) => await ExitCompletely());
         var oldMenu = tray.ContextMenuStrip;
         tray.ContextMenuStrip = menu;
         oldMenu?.Dispose();
@@ -217,6 +217,22 @@ internal sealed class AppTunnelApplicationContext : ApplicationContext
         args.Cancel = true;
         window.SaveInterface();
         window.Hide();
+    }
+
+    // Closes AppTunnel and turns the VPN off with it, after asking what the selected apps should do from then on.
+    private async Task ExitCompletely()
+    {
+        if (preparingSetup || window.HasPendingOperation) return;
+        if (window.HasSession)
+        {
+            var choice = ThemedMessage.Choose(window.Visible ? window : null,
+                T("Exit AppTunnel and turn the VPN off?\n\nDirect connection: the selected apps go back to their normal connection.\n\nKill switch: the selected apps stay blocked, with no connection. The block only ends after you reopen AppTunnel and connect the VPN or turn the kill switch off.",
+                    "Sair do AppTunnel e desligar a VPN?\n\nConexão direta: os apps selecionados voltam à conexão normal.\n\nKill switch: os apps selecionados ficam bloqueados, sem conexão. O bloqueio só termina depois que você reabrir o AppTunnel e conectar a VPN ou desligar o kill switch.",
+                    "Выйти из AppTunnel и отключить VPN?\n\nПрямое подключение: выбранные приложения вернутся к обычному соединению.\n\nKill switch: выбранные приложения останутся заблокированными, без связи. Блокировка снимется только после повторного запуска AppTunnel: подключите VPN или выключите kill switch."),
+                T("Kill switch", "Kill switch", "Kill switch"), T("Direct connection", "Conexão direta", "Прямое подключение"));
+            if (choice == DialogResult.Cancel || !await window.StopForExit(block: choice == DialogResult.Yes)) return;
+        }
+        Quit(force: true);
     }
 
     private void Quit(bool force = false)

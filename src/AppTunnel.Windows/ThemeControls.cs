@@ -131,14 +131,110 @@ internal static class Pills
 
 internal static class Switches
 {
-    public static void Paint(Graphics graphics, Rectangle track, bool on, bool enabled)
+    public static void Paint(Graphics graphics, Rectangle track, bool on, bool enabled) => Paint(graphics, track, on ? 1f : 0f, enabled);
+
+    // Skewed ON/OFF switch (Uiverse "average-duck-41"): a grey slanted track that turns green while the label slides.
+    // progress runs from 0 (off) to 1 (on) so a control can animate between the two.
+    public static void Paint(Graphics graphics, Rectangle track, float progress, bool enabled)
     {
-        PaintRounded(graphics, track, track.Height / 2f, on ? enabled ? Accent : Border : Border);
-        var inset = track.Height * 3 / 32f;
-        var knob = track.Height - inset * 2;
-        var x = on ? track.Right - inset - knob : track.X + inset;
-        PaintCircle(graphics, new RectangleF(x, track.Y + inset, knob, knob), on ? AccentInk : enabled ? Muted : Disabled);
+        var state = graphics.Save();
+        try
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var slant = track.Height * 0.0882f; // tan(10°) over half the height
+            using var shape = new GraphicsPath();
+            shape.AddPolygon([new PointF(track.X + slant * 2, track.Y), new PointF(track.Right, track.Y),
+                new PointF(track.Right - slant * 2, track.Bottom), new PointF(track.X, track.Bottom)]);
+            var alpha = enabled ? 255 : 110;
+            using (var fill = new SolidBrush(Color.FromArgb(alpha, Mix(Color.FromArgb(0x88, 0x88, 0x88), Color.FromArgb(0x86, 0xD9, 0x93), progress))))
+                graphics.FillPath(fill, shape);
+            graphics.SetClip(shape, CombineMode.Intersect);
+            using var font = new Font("Segoe UI", track.Height * 0.44f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var format = new StringFormat(StringFormat.GenericTypographic)
+                { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+            graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            DrawLabel(graphics, track, "OFF", -progress * track.Width, font, format, alpha);
+            DrawLabel(graphics, track, "ON", (1 - progress) * track.Width, font, format, alpha);
+        }
+        finally { graphics.Restore(state); }
     }
+
+    private static void DrawLabel(Graphics graphics, Rectangle track, string text, float offset, Font font, StringFormat format, int alpha)
+    {
+        var bounds = new RectangleF(track.X + offset, track.Y, track.Width, track.Height);
+        using var shadow = new SolidBrush(Color.FromArgb(alpha * 102 / 255, 0, 0, 0));
+        using var ink = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255));
+        graphics.DrawString(text, font, shadow, bounds with { Y = bounds.Y + 1 }, format);
+        graphics.DrawString(text, font, ink, bounds, format);
+    }
+
+    // Padlock switch (Uiverse "smart-eagle-39"): a red track with an open lock turns green with a closed lock while the
+    // white block slides across. The track is 2:1, drawn in the design's 48 x 24 units.
+    public static void PaintLock(Graphics graphics, Rectangle track, float progress, bool enabled)
+    {
+        var state = graphics.Save();
+        try
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var u = track.Height / 24f;
+            var alpha = enabled ? 255 : 110;
+            var color = Mix(Color.FromArgb(0xDC, 0x26, 0x26), Color.FromArgb(0x16, 0xA3, 0x4A), progress);
+            // Glow under the track, tinted like the track.
+            for (var i = 6; i >= 1; i--)
+            {
+                var halo = new RectangleF(track.X - i * u, track.Y - i * u + 3 * u, track.Width + 2 * i * u, track.Height + 2 * i * u);
+                using var path = Rounded(halo, (4 + i) * u);
+                using var glow = new SolidBrush(Color.FromArgb(alpha * 12 / 255, color));
+                graphics.FillPath(glow, path);
+            }
+            using (var body = Rounded(track, 4 * u))
+            {
+                using var fill = new SolidBrush(Color.FromArgb(alpha, color));
+                using var edge = new Pen(Color.FromArgb(alpha, 0x6B, 0x72, 0x80), Math.Max(1f, u));
+                graphics.FillPath(fill, body);
+                graphics.DrawPath(edge, body);
+            }
+            var ink = Color.FromArgb(0x11, 0x18, 0x27);
+            Lock(graphics, new RectangleF(track.X + 24 * u, track.Y + 2 * u, 20 * u, 20 * u), open: true, Color.FromArgb((int)(alpha * (1 - progress)), ink));
+            Lock(graphics, new RectangleF(track.X + 4 * u, track.Y + 2 * u, 20 * u, 20 * u), open: false, Color.FromArgb((int)(alpha * progress), ink));
+            var knob = new RectangleF(track.X + (4 + 24 * progress) * u, track.Y + 4 * u, 16 * u, 14 * u);
+            using var block = Rounded(knob, 2 * u);
+            using var white = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255));
+            graphics.FillPath(white, block);
+        }
+        finally { graphics.Restore(state); }
+    }
+
+    // The design's 100 x 100 padlock, redrawn from strokes: a body and a shackle that is open on one side or closed.
+    private static void Lock(Graphics graphics, RectangleF box, bool open, Color ink)
+    {
+        if (ink.A == 0) return;
+        float X(float v) => box.X + v * box.Width / 100f;
+        float Y(float v) => box.Y + v * box.Height / 100f;
+        using var body = Rounded(new RectangleF(X(22), Y(46), X(78) - X(22), Y(82) - Y(46)), 8 * box.Width / 100f);
+        using var brush = new SolidBrush(ink);
+        graphics.FillPath(brush, body);
+        using var pen = new Pen(ink, 8 * box.Width / 100f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var arc = new RectangleF(X(34), Y(22), X(66) - X(34), Y(54) - Y(22));
+        graphics.DrawLine(pen, X(34), Y(46), X(34), Y(38));
+        graphics.DrawArc(pen, arc, 180, open ? 160 : 180);
+        if (!open) graphics.DrawLine(pen, X(66), Y(38), X(66), Y(46));
+    }
+
+    private static GraphicsPath Rounded(RectangleF bounds, float radius)
+    {
+        var path = new GraphicsPath();
+        var d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private static Color Mix(Color from, Color to, float t) => Color.FromArgb(
+        (int)(from.R + (to.R - from.R) * t), (int)(from.G + (to.G - from.G) * t), (int)(from.B + (to.B - from.B) * t));
 }
 
 // The large card at the top of the home page: power button, status pill, headline and detail.

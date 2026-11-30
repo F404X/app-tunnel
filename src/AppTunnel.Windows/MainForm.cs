@@ -100,6 +100,8 @@ internal sealed partial class MainForm : Form
         include.Text = settings.Route.Include;
         exclude.Text = settings.Route.Exclude;
         diagnostics.Checked = settings.DiagnosticLogs;
+        killSwitch.Checked = settings.KillSwitch;
+        blocked = ReadBlocked();
         tunnelDns.Checked = settings.Route.TunnelDns;
         guardIpv6.Checked = settings.Route.BlockPublicIpv6;
         protocolMode.SelectedIndex = Enum.IsDefined(settings.Protocol) ? (int)settings.Protocol : 0;
@@ -142,6 +144,7 @@ internal sealed partial class MainForm : Form
         include.Leave += (_, _) => ApplyEditedField(include);
         exclude.Leave += (_, _) => ApplyEditedField(exclude);
         diagnostics.CheckedChanged += (_, _) => Changed();
+        killSwitch.CheckedChanged += (_, _) => KillSwitchChanged();
         tunnelDns.CheckedChanged += (_, _) => Changed();
         guardIpv6.CheckedChanged += (_, _) => Changed();
         protocolMode.SelectedIndexChanged += (_, _) => Changed();
@@ -383,7 +386,8 @@ internal sealed partial class MainForm : Form
             : $"WireSock CLI · {FileVersionInfo.GetVersionInfo(located).FileVersion}{Environment.NewLine}{located}";
     }
 
-    private async Task ChangeConnection(bool starting)
+    // With the kill switch on, turning the VPN off keeps the apps blocked (blockApps); false gives them the direct connection.
+    private async Task ChangeConnection(bool starting, bool blockApps = true)
     {
         // Nothing new starts once Setup asked AppTunnel to close, or after this window was replaced.
         if (closingForSetup || IsDisposed || Disposing || busy || updateBusy || (starting && pingBusy)) return;
@@ -404,6 +408,9 @@ internal sealed partial class MainForm : Form
                 RememberConnected(false);
                 telemetry.RecordEvent(TelemetryEvent.Disconnected);
                 healthDetails.Text = "";
+                if (blockApps && settings.KillSwitch && previous is not null) await BlockApps(previous);
+                else await LiftBlock();
+                if (blocked) return;
                 AddLog(T("VPN disconnected. Apps return to their normal connection.", "VPN desligada. Os programas voltam à conexão normal.", "VPN отключён. Приложения используют обычное соединение."));
                 footer.Text = T("VPN disconnected. Reopen the call or client to establish new connections.", "VPN desligada. Reabra a chamada ou o cliente para renovar as conexões.", "VPN отключён. Перезапустите приложение или заново подключитесь к звонку.");
                 return;
@@ -434,6 +441,7 @@ internal sealed partial class MainForm : Form
             attemptProtocol = plan[0].Protocol;
             activeSession = await Task.Run(() => engine.Connect(plan, profile => store.Read(profile.Id), routed,
                 requested.Select(target => target.Match).ToArray(), options, verbose, preferredPath, preference, AddLog));
+            await LiftBlock();
             telemetry.RecordConnection(activeSession.Protocol, Stopwatch.GetElapsedTime(attemptStarted), success: true);
             telemetry.RecordEvent(TelemetryEvent.Connected);
             RememberConnected(true);
@@ -813,8 +821,10 @@ internal sealed partial class MainForm : Form
                     _ = telemetry.ReportErrorAsync(TelemetryStage.Service, new InvalidOperationException());
                     footer.Text = T("The Windows service stopped.", "O serviço do Windows parou.", "Служба Windows остановилась.");
                     pendingCleanup = activeSession.ConfigPath;
+                    var lost = activeSession;
                     activeSession = null;
                     UpdateState();
+                    if (settings.KillSwitch) _ = BlockApps(lost);
                     // The Disconnect button disappears with the session, so remove the leftover service,
                     // session files and IPv6 block rules here instead of leaving them behind.
                     _ = CleanUpStoppedService();
@@ -829,6 +839,9 @@ internal sealed partial class MainForm : Form
                 return;
             }
             if (session is not null) pendingCleanup = null;
+            // The VPN is up, whichever way it came back (a reconnect outside AppTunnel, a service that only flickered):
+            // the apps must never stay blocked behind a working tunnel.
+            if (session is not null && blocked) _ = LiftBlockReportingErrors();
             if (session is not null && pollTicks % 6 == 0)
             {
                 var health = ReadActiveDiagnostics(session);

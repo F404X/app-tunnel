@@ -11,6 +11,13 @@ internal static class ThemedMessage
 
     public static bool Ask(IWin32Window? owner, string text) => Show(owner, text, question: true) == DialogResult.Yes;
 
+    // Three-way question: Yes and No carry the given captions, Cancel backs out. Declining ("No") stays the default.
+    public static DialogResult Choose(IWin32Window? owner, string text, string yes, string no)
+    {
+        using var dialog = Build(owner is null, text, question: true, yes, no, cancel: true);
+        return owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+    }
+
     private static DialogResult Show(IWin32Window? owner, string text, bool question)
     {
         using var dialog = Build(owner is null, text, question);
@@ -19,7 +26,7 @@ internal static class ThemedMessage
 
     // Builds the dialog without showing it, so the checks can build every variant: a dialog that throws while it
     // is being put together once blocked every update confirmation.
-    internal static Form Build(bool standalone, string text, bool question)
+    internal static Form Build(bool standalone, string text, bool question, string? yesText = null, string? noText = null, bool cancel = false)
     {
         var dialog = new Form
         {
@@ -48,12 +55,18 @@ internal static class ThemedMessage
         };
         if (question)
         {
-            var yes = new ThemeButton { Text = T("Yes", "Sim", "Да"), Kind = ButtonKind.Primary, DialogResult = DialogResult.Yes };
-            var no = new ThemeButton { Text = T("No", "Não", "Нет"), DialogResult = DialogResult.No };
+            var yes = new ThemeButton { Text = yesText ?? T("Yes", "Sim", "Да"), Kind = ButtonKind.Primary, DialogResult = DialogResult.Yes };
+            var no = new ThemeButton { Text = noText ?? T("No", "Não", "Нет"), DialogResult = DialogResult.No };
             actions.Controls.AddRange([yes, no]);
             // Declining stays the default, as with the message boxes this replaces.
             dialog.AcceptButton = no;
             dialog.CancelButton = no;
+            if (cancel)
+            {
+                var back = new ThemeButton { Text = T("Cancel", "Cancelar", "Отмена"), DialogResult = DialogResult.Cancel };
+                actions.Controls.Add(back);
+                dialog.CancelButton = back;
+            }
         }
         else
         {

@@ -32,6 +32,8 @@ internal sealed class Preferences
     public DiscordRestartChoice DiscordRestart { get; set; }
     // Automatic server choice: connect to the fastest measured server and let latency monitoring move between them.
     public bool AutoServer { get; set; }
+    // When the VPN goes down on its own, the routed apps are blocked instead of falling back to the direct connection.
+    public bool KillSwitch { get; set; }
     public bool SetupDone { get; set; }
     // Whether the VPN was connected when last used; AppTunnel reconnects on its next start when it was.
     public bool Connected { get; set; }

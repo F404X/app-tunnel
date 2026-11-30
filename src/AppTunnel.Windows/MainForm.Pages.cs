@@ -434,6 +434,11 @@ internal sealed partial class MainForm
                     "Нет включённых приложений. VPN сохраняет прежние, пока вы не включите другое или не отключитесь.");
             hero.Show(T("Connected", "Conectado", "Подключено"), Green, GreenWash, T("Protected", "Protegido", "Защищено"), detail);
         }
+        else if (blocked)
+            hero.Show(T("Kill switch", "Kill switch", "Kill switch"), Danger, DangerWash, T("Apps blocked", "Apps bloqueados", "Приложения заблокированы"),
+                T("The VPN is down, so the selected apps have no connection. Connect the VPN, or turn the kill switch off to let them go direct.",
+                    "A VPN está desligada, então os apps selecionados estão sem conexão. Conecte a VPN ou desligue o kill switch para liberá-los.",
+                    "VPN отключён, поэтому у выбранных приложений нет связи. Подключите VPN или выключите kill switch, чтобы они вышли напрямую."));
         else
         {
             var detail = settings.Profiles.Count == 0
