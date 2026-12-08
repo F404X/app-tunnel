@@ -1,6 +1,6 @@
 # Privacidade e feedback do AppTunnel
 
-Responsável pelo projeto **F404X**. As informações desta página e atualizações do aplicativo estão no [repositório oficial do AppTunnel](https://github.com/F404X/app-tunnel).
+Responsável pelo projeto <picture><source media="(prefers-color-scheme: dark)" srcset="images/f404x-logo-dark.svg"><img src="images/f404x-logo-light.svg" height="20" alt="F404X" align="absmiddle"></picture> **F404X**. As informações desta página e atualizações do aplicativo estão no [repositório oficial do AppTunnel](https://github.com/F404X/app-tunnel).
 
 ## Suas escolhas
 
